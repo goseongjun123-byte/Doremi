@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f1ea">
+<title>Rescue Dog Profile Manager</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f5f1ea;--panel:#fffdf9;--ink:#292a27;--muted:#66685f;--line:#e0d9cd;--accent:#536b55;--soft:#e9efe7;--danger:#a34e43}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+header,main{max-width:1080px;margin:auto;padding:16px}h1{font-size:24px;margin:0}h2{font-size:17px}
+main{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+button,.button{display:inline-block;border:1px solid var(--accent);border-radius:9px;padding:9px 13px;background:var(--accent);color:#fff;font:inherit;cursor:pointer;text-decoration:none}
+.sub{background:#fff;color:var(--ink);border-color:var(--line)}.danger{color:var(--danger)}
+.stack{display:grid;gap:7px}.dog{text-align:left}.dog.on,.tab.on{background:var(--soft);border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+label{display:block;font-weight:600;font-size:13px;margin-bottom:12px}
+input,select,textarea{width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:9px;background:#fff;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+textarea{min-height:82px;resize:vertical}
+#form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}.full{grid-column:1/-1}
+.muted{color:var(--muted);font-size:13px}[hidden]{display:none!important}
+@media(max-width:760px){main,#form{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>🐾 Rescue Dog Profile Manager</h1><div class="muted">입력한 내용은 이 브라우저에 자동 저장됩니다. 중요한 정보는 백업해 주세요.</div></header>
+<main>
+<aside class="panel">
+  <div class="stack">
+    <button id="newDog">새 강아지 등록</button>
+    <button class="sub" id="exportBtn">정보 백업하기</button>
+    <button class="sub" id="importBtn">백업 불러오기</button>
+    <input id="importFile" type="file" accept=".json,application/json" hidden>
+  </div>
+  <h2>저장된 강아지</h2>
+  <div id="dogList" class="stack"></div>
+</aside>
+<section class="panel">
+  <div class="row"><button class="sub tab on" data-tab="info">정보 입력</button><button class="sub tab" data-tab="gen">프로필 생성</button></div>
+  <div class="muted" id="status" role="status"></div>
+  <div id="info">
+    <div id="form"></div>
+    <button class="sub danger" id="deleteBtn">이 강아지 삭제</button>
+  </div>
+  <div id="gen" hidden>
+    <label>프로필 양식<select id="style">
+      <option value="LALDR">LALDR – 1인칭, 따뜻하고 자연스러운 소개</option>
+      <option value="NDR">NDR – 3인칭, 객관적이고 체계적인 소개</option>
+      <option value="WCP">WCP – 1인칭, 친근한 SNS 스타일</option>
+    </select></label>
+    <label>추가 요청 (선택)<textarea id="extra" placeholder="예: 너무 길지 않게 작성해줘."></textarea></label>
+    <div class="row"><button id="copyBtn">요청문 복사</button><a class="button sub" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT 열기</a></div>
+    <label>복사되는 요청문 (자동 복사가 안 되면 여기서 직접 복사)<textarea id="preview" rows="12" readonly></textarea></label>
+  </div>
+</section>
+</main>
+<script>
+// [id, 이름, 입력 예시, 여러 줄 여부]
+const F=[["name","이름","예: 초코"],["breed","품종","예: 진도 믹스 추정"],["sex","성별"],["age","나이","예: 약 2살"],["weight","체중","예: 10kg"],["color","색상","예: 황갈색"],["location","현재 위치","예: South Korea"],["dob","추정 생년월일","모르면 비워두세요"],
+["appearance","외모 및 신체 특징","털, 체형, 눈에 띄는 특징",1],["personality","성격 및 사람과의 관계","첫 반응, 친해진 뒤의 모습",1],["dogs","다른 강아지와의 관계","관찰한 상황 또는 미확인",1],["cats","고양이 및 다른 동물과의 관계","관찰 내용 또는 미확인",1],["children","아이들과의 관계","관찰 내용 또는 미확인",1],["daily","일상 습관 및 활동량","산책, 놀이, 휴식",1],["training","훈련 및 생활 습관","목줄, 배변, 켄넬, 차 탑승",1],["health","건강 및 의료 정보","접종, 중성화, 질병, 검사 결과",1],["history","구조 배경","확인된 내용만",1],["home","희망하는 입양 가정 / 주의사항","관찰에 근거한 권장 사항",1],["measurements","추가 측정 정보","목둘레, 어깨높이, 몸길이",1],["other","기타 정보 및 참고 링크","",1]];
+const RULES={
+LALDR:`Write a warm, natural adoption profile in the dog's first-person voice. Use sections: About [Name], Highlights (2–4 factual points), Basic Information, About Me, Additional Information. Include only supported details. Convert kg to lbs and cm to inches. Clearly mark unknown or untested areas; do not invent rescue history, health, compatibility, fears, training, house-training, or leash skills. Distinguish tolerating other dogs from enjoying play. Do not turn a brief observation into a guarantee.`,
+NDR:`Write a warm, realistic, objective adoption profile in third person. Use sections: Adoption Status (default "I'm Available" unless supplied), Description, Medical Notes, Measurements, Basic Information, Behavioral Assessment, Additional Tags. Use Unknown/Not Tested rather than guessing. Keep compatibility, house training, crate training, leash walking, leash reactivity, handling, food behavior, car rides, yard/apartment suitability separate. Tags must match assessments. Preserve measurement definitions and convert units. Never invent facts or turn preferences into requirements.`,
+WCP:`Write a friendly, Instagram-style adoption profile entirely in the dog's first-person voice. Required order: unique ALL-CAPS promotional title based only on supported appeal; basic info (✨ name, 📍 location only if confirmed, 🐕 breed, 🐣 age, ⚖️ weight in lbs, 💙 Male / 🩷 Female; omit unknown fields); intro beginning "Hello! My name is [NAME]!" if known; personality/socialization; daily habits; home/adoption considerations; warm forever-family closing. Keep body sentence case. Never invent rescue history, compatibility, training, health, or behavior. Make uncertainty explicit.`};
+const $=id=>document.getElementById(id), KEY="rescueDogs";
+const say=t=>$("status").textContent=t;
+const newId=()=>"dog_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+const valid=d=>d&&typeof d==="object"&&typeof d.id==="string";
+let dogs=[], selectedId=null, locked=false;
+try{const v=JSON.parse(localStorage.getItem(KEY)||"[]");if(!Array.isArray(v))throw 0;dogs=v.filter(valid);}
+catch{locked=true;}
+function persist(){
+  if(locked){say("저장된 데이터를 읽지 못해 덮어쓰지 않았습니다. 이 화면의 입력은 저장되지 않습니다.");return false;}
+  try{localStorage.setItem(KEY,JSON.stringify(dogs));return true;}
+  catch{say("저장에 실패했습니다. '정보 백업하기'로 파일을 남겨 주세요.");return false;}
+}
+for(const [id,label,hint,multi] of F){
+  const l=document.createElement("label");l.textContent=label;if(multi)l.className="full";
+  const el=document.createElement(id==="sex"?"select":multi?"textarea":"input");el.id=id;
+  if(id==="sex")for(const [v,t] of [["","미확인"],["암컷","암컷"],["수컷","수컷"]])el.add(new Option(t,v));
+  else el.placeholder=hint;
+  l.append(el);$("form").append(l);
+}
+function renderList(){
+  $("dogList").replaceChildren(...dogs.map(d=>{
+    const b=document.createElement("button");b.className="sub dog"+(d.id===selectedId?" on":"");
+    b.textContent=(d.name||"이름 미입력")+" ("+(d.age||"나이 미입력")+")";b.onclick=()=>select(d.id);return b;}));
+  if(!dogs.length)$("dogList").textContent="아직 없습니다.";
+  $("deleteBtn").hidden=!selectedId;
+}
+function select(id){
+  selectedId=id;const d=dogs.find(x=>x.id===id)||{};
+  F.forEach(([k])=>$(k).value=d[k]??"");say("");renderList();preview();
+}
+// 입력 즉시 저장: 지연 저장은 강아지를 바꿀 때 마지막 입력이 사라질 수 있음
+function save(){
+  if(!selectedId){if(!F.some(([k])=>$(k).value.trim()))return;selectedId=newId();}
+  const d={id:selectedId,updatedAt:new Date().toISOString()};F.forEach(([k])=>d[k]=$(k).value);
+  const i=dogs.findIndex(x=>x.id===d.id);i<0?dogs.push(d):dogs[i]=d;
+  if(persist())say("자동 저장됨");renderList();
+}
+function preview(){
+  const facts=F.map(([k,label])=>[label,$(k).value.trim()]).filter(x=>x[1]).map(x=>x.join(": ")).join("\n");
+  const s=$("style").value;
+  $("preview").value=facts?`Please write an English dog adoption profile using the ${s} format.\n\nSTYLE REQUIREMENTS:\n${RULES[s]}\n\nDOG INFORMATION (use only the facts below):\n${facts}\n\nADDITIONAL REQUEST:\n${$("extra").value.trim()||"None"}\n\nIMPORTANT: Do not fill gaps with assumptions. If a fact is unknown or not tested, state that clearly or omit it. Produce a polished, copy-ready English profile.`:"";
+}
+$("form").addEventListener("input",save);
+$("style").onchange=preview;$("extra").oninput=preview;
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));
+  $("info").hidden=b.dataset.tab!=="info";$("gen").hidden=b.dataset.tab!=="gen";preview();
+});
+$("newDog").onclick=()=>{select(null);document.querySelector(".tab").click();$("name").focus();};
+$("deleteBtn").onclick=()=>{
+  if(!confirm("이 강아지 정보를 삭제할까요?"))return;
+  dogs=dogs.filter(d=>d.id!==selectedId);persist();select(dogs[0]?.id??null);
+};
+$("copyBtn").onclick=async()=>{
+  preview();if(!$("preview").value)return say("먼저 강아지 정보를 입력해 주세요.");
+  try{await navigator.clipboard.writeText($("preview").value);say("복사했습니다. ChatGPT를 열고 붙여넣어 주세요.");}
+  catch{$("preview").select();say("자동 복사에 실패했습니다. 선택된 글을 직접 복사해 주세요.");}
+};
+$("exportBtn").onclick=()=>{
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(dogs,null,2)],{type:"application/json"}));
+  a.download="rescue-dog-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(valid))throw 0;
+    let n=0;
+    for(const d of arr){
+      F.forEach(([k])=>d[k]=String(d[k]??""));
+      const i=dogs.findIndex(x=>x.id===d.id);
+      if(i<0){dogs.push(d);n++;}else if(String(d.updatedAt)>String(dogs[i].updatedAt)){dogs[i]=d;n++;}
+    }
+    const ok=persist();select(selectedId??dogs[0]?.id??null);
+    if(ok)say(n+"건을 불러왔습니다. 더 오래되거나 같은 기록은 건너뛰었습니다.");
+  }catch{say("올바른 백업 JSON 파일이 아닙니다.");}
+};
+select(dogs[0]?.id??null);
+if(locked)persist();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+</script>
+</body>
+</html>

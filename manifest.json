@@ -1,0 +1,22 @@
+{
+  "name": "Rescue Dog Profile Manager",
+  "short_name": "Dog Profiles",
+  "lang": "ko",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f1ea",
+  "theme_color": "#f5f1ea",
+  "description": "개인용 구조견 정보 및 입양 프로필 관리 도구",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
